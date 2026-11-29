@@ -1222,31 +1222,24 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     img.onload = async () => {
       if (!isMounted) return;
       try {
-        type ColorThiefLike = {
-          getPalette: (image: HTMLImageElement, colorCount?: number) => [number, number, number][];
-        };
-        type ColorThiefCtor = new () => ColorThiefLike;
+        // colorthief v3's sync API only runs in the browser and returns Color
+        // objects with a ready-made hex string.
+        const { getPaletteSync } = await import("colorthief");
+        const palette = getPaletteSync(img, { colorCount: 3 });
 
-        const colorThiefModule = await import("colorthief");
-        const ColorThief = (colorThiefModule.default || colorThiefModule) as unknown as ColorThiefCtor;
-        const colorThief = new ColorThief();
-        const palette = colorThief.getPalette(img, 3);
-        const rgbToHex = (r: number, g: number, b: number) => 
-          "#" + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
-        
         if (isMounted && palette && palette.length >= 3) {
           setColors({
-            primary: rgbToHex(palette[0][0], palette[0][1], palette[0][2]),
-            secondary: rgbToHex(palette[1][0], palette[1][1], palette[1][2]),
-            accent: rgbToHex(palette[2][0], palette[2][1], palette[2][2]),
+            primary: palette[0].hex(),
+            secondary: palette[1].hex(),
+            accent: palette[2].hex(),
           });
         } else if (isMounted && palette && palette.length >= 1) {
-          const hex = rgbToHex(palette[0][0], palette[0][1], palette[0][2]);
+          const hex = palette[0].hex();
           setColors({ primary: hex, secondary: hex, accent: hex });
         } else if (isMounted) {
           setColors(DEFAULT_COLORS);
         }
-      } catch (e) {
+      } catch {
         if (isMounted) setColors(DEFAULT_COLORS);
       }
     };
