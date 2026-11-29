@@ -3,9 +3,9 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Search, X, Clock, Trash2, Music } from "lucide-react";
+import { Search, X, Clock, Trash2, Music, Flame, History, Heart } from "lucide-react";
 import { usePlayer } from "@/app/context/PlayerContext";
-import { getSearchSuggestions, searchSongs } from "@/app/lib/api";
+import { getSearchSuggestions, getTrendingSongs, searchSongs } from "@/app/lib/api";
 import {
   addSearchHistoryEntry,
   clearSearchHistory as clearStoredSearchHistory,
@@ -13,6 +13,7 @@ import {
   removeSearchHistoryEntry,
 } from "@/app/lib/localStore";
 import { TrackCard } from "./components/TrackCard";
+import { TrackShelf } from "./components/TrackShelf";
 import { useSearchRequest } from "@/app/hooks/useSearchRequest";
 import type { Song } from "@/app/types/song";
 
@@ -143,9 +144,18 @@ export default function Home() {
 
 function HomeContent() {
   const searchParams = useSearchParams();
-  const { setQueue, songs, toggleFavorite, isFavorite } = usePlayer();
+  const {
+    setQueue,
+    songs,
+    toggleFavorite,
+    isFavorite,
+    recentlyPlayed,
+    favorites,
+  } = usePlayer();
 
   const [greeting, setGreeting] = useState("Hello");
+  const [trending, setTrending] = useState<HomeSong[]>([]);
+  const [isLoadingTrending, setIsLoadingTrending] = useState(true);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
@@ -213,6 +223,34 @@ function HomeContent() {
   useEffect(() => {
     songsRef.current = songs;
   }, [songs]);
+
+  // The homepage used to be empty until you typed. Load a trending feed once
+  // so there is something to start from; a failure just leaves the section out
+  // rather than showing an error, since search still works.
+  useEffect(() => {
+    const controller = new AbortController();
+
+    (async () => {
+      try {
+        const found = (await getTrendingSongs("IN", controller.signal)) as HomeSong[];
+        if (!controller.signal.aborted) setTrending(found.slice(0, 20));
+      } catch {
+        if (!controller.signal.aborted) setTrending([]);
+      } finally {
+        if (!controller.signal.aborted) setIsLoadingTrending(false);
+      }
+    })();
+
+    return () => controller.abort();
+  }, []);
+
+  const recentShelf = useMemo(() => recentlyPlayed.slice(0, 20), [recentlyPlayed]);
+  const favoriteShelf = useMemo(() => favorites.slice(0, 20), [favorites]);
+
+  const playShelf = useCallback(
+    (shelf: Song[], index: number) => setQueue(shelf, index),
+    [setQueue]
+  );
 
   useEffect(() => {
     searchResultsRef.current = searchResults;
@@ -641,14 +679,54 @@ function HomeContent() {
       ) : null}
 
       {!searchQuery ? (
-        <motion.section variants={fadeUp} className="py-12 sm:py-16 text-center space-y-2">
-          <p className="text-sm sm:text-base text-gray-500 dark:text-white/45 font-medium">
-            Your queue is empty — go find something good.
-          </p>
-          <p className="text-xs sm:text-sm text-gray-400 dark:text-white/30 font-medium">
-            Search up top to get started.
-          </p>
-        </motion.section>
+        <div className="space-y-10 sm:space-y-12">
+          <TrackShelf
+            title="Jump back in"
+            subtitle="Pick up where you left off"
+            icon={History}
+            accent="text-violet-500 dark:text-violet-400"
+            songs={recentShelf}
+            onPlay={playShelf}
+            onFavorite={toggleFavorite}
+            isFavorite={isFavorite}
+          />
+
+          <TrackShelf
+            title="Your favourites"
+            subtitle="Everything you have hearted"
+            icon={Heart}
+            accent="text-pink-500 dark:text-pink-400"
+            songs={favoriteShelf}
+            onPlay={playShelf}
+            onFavorite={toggleFavorite}
+            isFavorite={isFavorite}
+          />
+
+          {isLoadingTrending ? (
+            <motion.section variants={fadeUp} className="space-y-4 sm:space-y-5">
+              <div className="h-7 w-40 rounded-xl bg-gray-200 dark:bg-white/7 animate-pulse" />
+              <div className="flex gap-3 sm:gap-4 md:gap-5 overflow-hidden">
+                {Array.from({ length: 8 }).map((_, index) => (
+                  <div key={index} className="w-36 sm:w-40 md:w-44 shrink-0 space-y-2.5">
+                    <div className="aspect-square rounded-2xl bg-gray-200 dark:bg-white/7 animate-pulse" />
+                    <div className="h-3.5 w-full rounded-lg bg-gray-100 dark:bg-white/5 animate-pulse" />
+                    <div className="h-3 w-2/3 rounded-lg bg-gray-100 dark:bg-white/5 animate-pulse" />
+                  </div>
+                ))}
+              </div>
+            </motion.section>
+          ) : (
+            <TrackShelf
+              title="Trending now"
+              subtitle="What people are playing"
+              icon={Flame}
+              songs={trending}
+              onPlay={playShelf}
+              onFavorite={toggleFavorite}
+              isFavorite={isFavorite}
+            />
+          )}
+        </div>
       ) : null}
     </motion.div>
   );

@@ -97,6 +97,26 @@ export async function searchSongs(
 }
 
 /**
+ * Fetch the trending feed for a country.
+ *
+ * Backed by `/api/trending`, which merges two upstreams and is cached at the
+ * edge for a few minutes, so this is cheap to call on the homepage.
+ *
+ * @param country - ISO country code; the route falls back to IN when unknown
+ * @param signal - Optional AbortSignal to cancel the request
+ */
+export async function getTrendingSongs(
+  country = "IN",
+  signal?: AbortSignal
+): Promise<Song[]> {
+  const songs = await request<Song[]>(
+    `/api/trending?country=${encodeURIComponent(country)}`,
+    { signal }
+  );
+  return Array.isArray(songs) ? songs : [];
+}
+
+/**
  * Fetch radio/autoplay songs seeded by a specific track.
  * Returns a list of similar songs for continuous playback.
  *
